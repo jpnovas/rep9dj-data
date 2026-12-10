@@ -53,10 +53,55 @@
   .input-area button:hover { background: #4338ca; }
   .loading { align-self: flex-start; color: #6b7280; font-size: 13px; font-style: italic; padding: 6px 4px; }
   .footer { text-align: center; font-size: 11px; color: #9ca3af; padding: 6px; }
+  .topbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #111827; color: #fff; padding: 10px 16px; }
+  .topbar .brand { font-weight: 700; font-size: 14px; margin-right: 8px; }
+  .topbar .lbl { font-size: 12px; opacity: .8; }
+  .vbtn { font-size: 13px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; cursor: pointer; transition: all .15s; }
+  .vbtn:hover { background: rgba(255,255,255,.18); }
+  .vbtn.active { background: #4f46e5; border-color: #4f46e5; font-weight: 700; }
+  .vbtn .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .scope-note { font-size: 12px; background: #fff7ed; color: #9a3412; padding: 8px 16px; border-bottom: 1px solid #fed7aa; }
+  .login-overlay { position: fixed; inset: 0; background: rgba(17,24,39,.94); display: flex; align-items: center; justify-content: center; z-index: 999; }
+  .login-box { background: #fff; padding: 28px; border-radius: 16px; width: 340px; max-width: 92vw; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  .login-box h2 { font-size: 20px; margin-bottom: 6px; }
+  .login-box p { font-size: 13px; color: #6b7280; margin-bottom: 16px; }
+  .login-box select, .login-box input { width: 100%; padding: 11px 12px; border: 2px solid #e5e7eb; border-radius: 10px; font-size: 14px; margin-bottom: 10px; outline: none; }
+  .login-box input:focus, .login-box select:focus { border-color: #4f46e5; }
+  .login-box button { width: 100%; padding: 12px; background: #4f46e5; color: #fff; border: none; border-radius: 10px; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .login-box button:hover { background: #4338ca; }
+  .login-error { color: #dc2626; font-size: 13px; margin-bottom: 8px; display: none; }
+  .login-box button.btn-cancel { background: #e5e7eb; color: #374151; margin-top: 8px; }
+  .login-box button.btn-cancel:hover { background: #d1d5db; }
+  .user-chip { font-size: 13px; font-weight: 700; color: #fff; background: rgba(79,70,229,.95); padding: 6px 14px; border-radius: 999px; }
   @media (max-width: 860px) { .app { flex-direction: column; } .sidebar { width: 100%; max-height: 240px; } }
 </style>
 </head>
 <body>
+<!-- Pantalla de acceso -->
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-box">
+    <h2>🔐 Acceso</h2>
+    <p>Elegí tu usuario e ingresá la clave.</p>
+    <select id="loginViajante">
+      <option value="">Todos (administrador)</option>
+      <option value="D">Diego (D)</option>
+      <option value="P">Pablo (P)</option>
+      <option value="C">César (C)</option>
+      <option value="N">Sin asignar (N)</option>
+    </select>
+    <input type="password" id="loginPass" placeholder="Clave" autocomplete="off">
+    <div class="login-error" id="loginError">Clave incorrecta</div>
+    <button onclick="doLogin()">Entrar</button>
+    <button class="btn-cancel" id="btnCancelar" onclick="cancelarLogin()" style="display:none;">Cancelar</button>
+  </div>
+</div>
+
+<div class="topbar">
+  <span class="brand">📊 Rep9DJ</span>
+  <span class="lbl">Usuario:</span>
+  <span class="user-chip" id="userChip">Sin sesión</span>
+  <button class="vbtn" onclick="cambiarUsuario()">🔄 Cambiar de usuario</button>
+</div>
 <div class="app">
   <!-- Sidebar -->
   <aside class="sidebar">
@@ -100,9 +145,58 @@
 <script>
 /* ===================== Estado global ===================== */
 let CLIENTES = [];              // {id, nombre, cuit, inactivo}
-let PEDIDOS = [];               // {id, idCliente, estado, factura, ffactura, fecha, importe}
+let PEDIDOS = [];               // {id, codemp, idCliente, estado, factura, ffactura, fecha, importe}
 let CLIENTE_BY_ID = new Map();
+let EMPRESA_BY_CODEMP = new Map();
 let CARGADO = false;
+
+/* Viajantes: 'D'=Diego, 'P'=Pablo, 'C'=César, 'N'=Sin asignar */
+const VIAJANTES = { D: 'Diego', P: 'Pablo', C: 'César', N: 'Sin asignar' };
+let VIAJANTE_CLIENTE = new Map();   // idCliente -> 'C' | 'D' | 'P' | 'N'
+let ACTIVE_VIAJANTE = '';           // '' = todos
+
+function viajanteDe(idCliente) { return VIAJANTE_CLIENTE.get(idCliente) || null; }
+function enScope(idCliente) { return ACTIVE_VIAJANTE === '' || viajanteDe(idCliente) === ACTIVE_VIAJANTE; }
+function nombreViajante(v) { return v ? (VIAJANTES[v] || v) : 'Todos'; }
+
+/* ===== Claves de acceso (EDITAR ACÁ) ===== */
+const VIA_PASSWORDS = { D: 'diego123', P: 'pablo123', C: 'cesar123', N: '1234' };
+const ADMIN_PASS = 'admin123';
+
+let SESSION_ACTIVE = false;
+
+function loginError(msg) {
+  const e = document.getElementById('loginError');
+  if (!e) return;
+  if (msg) { e.textContent = msg; e.style.display = 'block'; } else { e.style.display = 'none'; }
+}
+
+function cambiarUsuario() {
+  document.getElementById('loginViajante').value = ACTIVE_VIAJANTE;
+  document.getElementById('loginPass').value = '';
+  loginError('');
+  document.getElementById('btnCancelar').style.display = SESSION_ACTIVE ? 'block' : 'none';
+  document.getElementById('loginOverlay').style.display = 'flex';
+  setTimeout(() => { const p = document.getElementById('loginPass'); if (p) p.focus(); }, 50);
+}
+
+function cancelarLogin() {
+  if (!SESSION_ACTIVE) return;
+  loginError('');
+  document.getElementById('loginOverlay').style.display = 'none';
+}
+
+function doLogin() {
+  const code = document.getElementById('loginViajante').value;
+  const pw = document.getElementById('loginPass').value;
+  const ok = (code === '') ? (!!ADMIN_PASS && pw === ADMIN_PASS) : (pw === VIA_PASSWORDS[code]);
+  if (!ok) { loginError('Clave incorrecta'); return; }
+  loginError('');
+  SESSION_ACTIVE = true;
+  document.getElementById('loginPass').value = '';
+  document.getElementById('loginOverlay').style.display = 'none';
+  setViajante(code);
+}
 
 const ESTADOS_NO_DEUDA = ['cobrado', 'anulado', 'nc', 'n/c', 'no entregado'];
 
@@ -127,6 +221,20 @@ function esDeuda(p) {
   if (ESTADOS_NO_DEUDA.includes(norm(p.estado))) return false;
   return true;
 }
+function claveFactura(p) {
+  return String(p.idCliente) + '|' + String(p.codemp == null ? '' : p.codemp) +
+    '|' + String(p.factura == null ? '' : p.factura).trim();
+}
+/* Una factura puede venir repetida en varios pedidos: contar/ mostrarla una sola vez. */
+function facturasUnicas(peds) {
+  const map = new Map();
+  for (const p of peds) {
+    const k = claveFactura(p);
+    const prev = map.get(k);
+    if (!prev || Number(p.importe) > Number(prev.importe)) map.set(k, p);
+  }
+  return [...map.values()];
+}
 function indentarDesc(rows, key) {
   return rows.slice().sort((a, b) => b[key] - a[key]);
 }
@@ -149,12 +257,34 @@ async function cargar() {
       id: r[ci['idcliente']],
       nombre: r[ci['cliente']],
       cuit: r[ci['cuit']],
+      idCiudad: r[ci['idciudad']],
       inactivo: !!r[ci['inactivo']]
     }));
     CLIENTE_BY_ID = new Map(CLIENTES.map(c => [c.id, c]));
 
+    // Viajante por cliente (vía Ciudades.VIAJANTE)
+    const CI = data.tablas.Ciudades;
+    const cii = idx(CI.columnas);
+    const viajCiudad = new Map();
+    CI.registros.forEach(r => viajCiudad.set(r[cii['idciudad']], r[cii['viajante']]));
+    VIAJANTE_CLIENTE = new Map();
+    CLIENTES.forEach(c => {
+      const v = viajCiudad.get(c.idCiudad);
+      if (v != null && String(v).trim() !== '') VIAJANTE_CLIENTE.set(c.id, String(v).toUpperCase());
+    });
+
+    // Empresas: Codemp -> nombre (para el detalle de facturas)
+    const E = data.tablas.Empresas;
+    if (E) {
+      const ei = idx(E.columnas);
+      EMPRESA_BY_CODEMP = new Map(
+        E.registros.map(r => [r[ei['codemp']], r[ei['empresa']]])
+      );
+    }
+
     PEDIDOS = P.registros.map(r => ({
       id: r[pi['idpedido']],
+      codemp: r[pi['codemp']],
       idCliente: r[pi['idcliente']],
       estado: r[pi['estado']],
       factura: r[pi['factura']],
@@ -167,6 +297,7 @@ async function cargar() {
     document.getElementById('cntClientes').textContent = CLIENTES.length.toLocaleString('es-AR');
     document.getElementById('cntPedidos').textContent = PEDIDOS.length.toLocaleString('es-AR');
 
+    renderViajanteBar();
     renderSidebar();
     renderChips();
   } catch (e) {
@@ -179,11 +310,34 @@ function idx(cols) {
   return m;
 }
 
+/* ===================== Viajantes ===================== */
+function renderViajanteBar() {
+  const el = document.getElementById('userChip');
+  if (!el) return;
+  if (!SESSION_ACTIVE) { el.textContent = 'Sin sesión'; return; }
+  el.textContent = ACTIVE_VIAJANTE === ''
+    ? 'Todos (admin)'
+    : `${nombreViajante(ACTIVE_VIAJANTE)} (${ACTIVE_VIAJANTE})`;
+}
+function setViajante(v) {
+  ACTIVE_VIAJANTE = v || '';
+  renderViajanteBar();
+  renderSidebar();
+  if (ACTIVE_VIAJANTE === '') {
+    addBot('Mostrando <strong>todos</strong> los viajantes.');
+  } else {
+    const n = CLIENTES.filter(c => !c.inactivo && enScope(c.id)).length;
+    const total = calcularDeudas().reduce((s, d) => s + d.deuda, 0);
+    addBot(`Ahora ves solo los clientes de <strong>${esc(nombreViajante(ACTIVE_VIAJANTE))}</strong> (${n} clientes activos).` +
+      `<br>Deuda de esa cartera: <strong>${money(total)}</strong>`);
+  }
+}
+
 /* ===================== Sidebar ===================== */
 function calcularDeudas() {
   const map = new Map();
-  for (const p of PEDIDOS) {
-    if (!esDeuda(p)) continue;
+  const peds = facturasUnicas(PEDIDOS.filter(p => esDeuda(p) && enScope(p.idCliente)));
+  for (const p of peds) {
     const c = CLIENTE_BY_ID.get(p.idCliente);
     if (!c) continue;
     let acc = map.get(c.id);
@@ -200,13 +354,14 @@ function renderSidebar() {
 
   let totalFact = 0, totalCob = 0;
   for (const p of PEDIDOS) {
+    if (!enScope(p.idCliente)) continue;
     if (!p.factura || String(p.factura).trim() === '' || !(p.importe > 0)) continue;
     totalFact += p.importe;
     if (norm(p.estado) === 'cobrado') totalCob += p.importe;
   }
 
   document.getElementById('kpis').innerHTML = `
-    <div class="kpi-row"><span class="lbl">Clientes activos</span><span class="val">${CLIENTES.filter(c => !c.inactivo).length.toLocaleString('es-AR')}</span></div>
+    <div class="kpi-row"><span class="lbl">Clientes activos${ACTIVE_VIAJANTE ? ' (' + esc(nombreViajante(ACTIVE_VIAJANTE)) + ')' : ''}</span><span class="val">${CLIENTES.filter(c => !c.inactivo && enScope(c.id)).length.toLocaleString('es-AR')}</span></div>
     <div class="kpi-row"><span class="lbl">Facturado total</span><span class="val blue">${money(totalFact)}</span></div>
     <div class="kpi-row"><span class="lbl">Cobrado</span><span class="val green">${money(totalCob)}</span></div>
     <div class="kpi-row"><span class="lbl">Pendiente de cobro</span><span class="val red">${money(totalPend)}</span></div>
@@ -375,7 +530,13 @@ function extraerMonto(q) {
 
 /* ===================== Respuestas ===================== */
 function responderCliente(c, q) {
-  const peds = PEDIDOS.filter(p => p.idCliente === c.id && esDeuda(p));
+  if (ACTIVE_VIAJANTE && viajanteDe(c.id) !== ACTIVE_VIAJANTE) {
+    const vc = viajanteDe(c.id);
+    addBot(`⚠️ El cliente <strong>${esc(c.nombre)}</strong> no pertenece al viajante seleccionado (<strong>${esc(nombreViajante(ACTIVE_VIAJANTE))}</strong>).` +
+      `<br>Pertenece a: <strong>${vc ? esc(nombreViajante(vc)) : 'Sin asignar'}</strong>. Usá el botón <strong>“Cambiar de usuario”</strong> para entrar como ese viajante.`);
+    return;
+  }
+  const peds = facturasUnicas(PEDIDOS.filter(p => p.idCliente === c.id && esDeuda(p)));
   const deuda = peds.reduce((s, p) => s + p.importe, 0);
 
   const verFacturas = /(factura|comprobante|detalle)/.test(q);
@@ -401,8 +562,10 @@ function tablaFacturas(peds, ocultas) {
   const filas = indentarDesc(peds, 'importe').slice(0, 50).map(p => {
     const fecha = p.ffactura || p.fecha || '';
     const f = fecha ? String(fecha).slice(0, 10) : 's/f';
+    const emp = EMPRESA_BY_CODEMP.get(p.codemp) ||
+      (p.codemp != null ? 'Empresa ' + p.codemp : '—');
     return `<tr>
-      <td>#${p.id}</td>
+      <td>${esc(emp)}</td>
       <td>${esc(p.factura)}</td>
       <td>${f}</td>
       <td><span class="badge b-grey">${esc(p.estado || 's/e')}</span></td>
@@ -414,7 +577,7 @@ function tablaFacturas(peds, ocultas) {
   if (ocultas > 0) extra = `<div style="margin-top:8px;font-size:12px;color:#6b7280;">… y ${ocultas} factura(s) más.</div>`;
 
   return `<div class="tabla-scroll"><table>
-    <thead><tr><th>Pedido</th><th>Factura</th><th>Fecha fact.</th><th>Estado</th><th class="num">Importe</th></tr></thead>
+    <thead><tr><th>Empresa</th><th>Factura</th><th>Fecha fact.</th><th>Estado</th><th class="num">Importe</th></tr></thead>
     <tbody>${filas}</tbody>
   </table></div>${extra}`;
 }
@@ -475,7 +638,7 @@ function responderCobrosMes(q) {
   if (anio === null) {
     const anios = [...new Set(
       PEDIDOS
-        .filter(p => norm(p.estado) === 'cobrado' && p.ffactura && String(p.ffactura).slice(5, 7) === mm)
+        .filter(p => enScope(p.idCliente) && norm(p.estado) === 'cobrado' && p.ffactura && String(p.ffactura).slice(5, 7) === mm)
         .map(p => parseInt(String(p.ffactura).slice(0, 4)))
         .filter(y => !isNaN(y))
     )].sort((a, b) => b - a);
@@ -483,7 +646,7 @@ function responderCobrosMes(q) {
   }
 
   const pref = anio + '-' + mm;
-  const peds = PEDIDOS.filter(p => norm(p.estado) === 'cobrado' && mesDeFecha(p.ffactura) === pref && p.importe > 0);
+  const peds = PEDIDOS.filter(p => enScope(p.idCliente) && norm(p.estado) === 'cobrado' && mesDeFecha(p.ffactura) === pref && p.importe > 0);
   const total = peds.reduce((s, p) => s + p.importe, 0);
 
   if (!peds.length) {
@@ -502,13 +665,14 @@ function responderResumen() {
   const totalPend = deudas.reduce((s, d) => s + d.deuda, 0);
   let totalFact = 0, totalCob = 0, conFact = 0;
   for (const p of PEDIDOS) {
+    if (!enScope(p.idCliente)) continue;
     if (!p.factura || String(p.factura).trim() === '' || !(p.importe > 0)) continue;
     totalFact += p.importe; conFact++;
     if (norm(p.estado) === 'cobrado') totalCob += p.importe;
   }
-  const activos = CLIENTES.filter(c => !c.inactivo).length;
+  const activos = CLIENTES.filter(c => !c.inactivo && enScope(c.id)).length;
 
-  addBot(`<strong>Resumen general</strong><br><br>
+  addBot(`<strong>Resumen general${ACTIVE_VIAJANTE ? ' — ' + esc(nombreViajante(ACTIVE_VIAJANTE)) : ''}</strong><br><br>
     👥 Clientes activos: <strong>${activos.toLocaleString('es-AR')}</strong><br>
     🧾 Pedidos con factura: <strong>${conFact.toLocaleString('es-AR')}</strong><br>
     📊 Facturado total: <strong>${money(totalFact)}</strong><br>
@@ -518,17 +682,21 @@ function responderResumen() {
 }
 
 function responderPedidosPendientes() {
-  const peds = PEDIDOS.filter(p => esDeuda(p));
+  const peds = facturasUnicas(PEDIDOS.filter(p => esDeuda(p) && enScope(p.idCliente)));
   const total = peds.reduce((s, p) => s + p.importe, 0);
 
-  let html = `Hay <strong>${peds.length}</strong> pedido(s) con factura pendiente de cobro.<br>Importe total: <strong>${money(total)}</strong>`;
+  let html = `Hay <strong>${peds.length}</strong> factura(s) pendiente(s) de cobro` +
+    (ACTIVE_VIAJANTE ? ' de ' + esc(nombreViajante(ACTIVE_VIAJANTE)) : '') +
+    `.<br>Importe total: <strong>${money(total)}</strong>`;
   html += `<div class="tabla-scroll"><table>
-    <thead><tr><th>Pedido</th><th>Cliente</th><th>Factura</th><th>Fecha</th><th>Estado</th><th class="num">Importe</th></tr></thead><tbody>` +
+    <thead><tr><th>Empresa</th><th>Cliente</th><th>Factura</th><th>Fecha</th><th>Estado</th><th class="num">Importe</th></tr></thead><tbody>` +
     indentarDesc(peds, 'importe').slice(0, 40).map(p => {
       const c = CLIENTE_BY_ID.get(p.idCliente);
       const f = p.ffactura ? String(p.ffactura).slice(0, 10) : 's/f';
+      const emp = EMPRESA_BY_CODEMP.get(p.codemp) ||
+        (p.codemp != null ? 'Empresa ' + p.codemp : '—');
       return `<tr>
-        <td>#${p.id}</td>
+        <td>${esc(emp)}</td>
         <td>${esc(c ? c.nombre : '—')}</td>
         <td>${esc(p.factura)}</td>
         <td>${f}</td>
@@ -537,12 +705,13 @@ function responderPedidosPendientes() {
       </tr>`;
     }).join('') +
     `</tbody></table></div>`;
-  if (peds.length > 40) html += `<div style="margin-top:8px;font-size:12px;color:#6b7280;">… y ${peds.length - 40} pedido(s) más.</div>`;
+  if (peds.length > 40) html += `<div style="margin-top:8px;font-size:12px;color:#6b7280;">… y ${peds.length - 40} factura(s) más.</div>`;
   addBot(html);
 }
 
 /* ===================== Arranque ===================== */
 document.getElementById('q').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+document.getElementById('loginPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 cargar();
 </script>
 </body>
