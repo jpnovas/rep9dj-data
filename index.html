@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consulta tu base de datos</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; padding: 0; }
+        body { background: #f0f2f5; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header { background: linear-gradient(135deg, #4A90E2 0%, #50E3C2 100%); padding: 20px; color: white; }
+        .header h1 { font-size: 24px; margin-bottom: 5px; }
+        .header p { opacity: 0.9; }
+        .main-content { display: flex; padding: 20px; gap: 20px; }
+        .sidebar { flex: 1; border: 1px solid #e5e7eb; border-radius: 8px; padding: 15px; }
+        .chat-section { flex: 2; border: 1px solid #e5e7eb; border-radius: 8px; padding: 15px; }
+        .section-title { font-size: 16px; font-weight: bold; margin-bottom: 10px; color: #333; }
+        .query-box { display: flex; gap: 10px; margin-bottom: 15px; }
+        input, textarea, button { padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; }
+        button { background: #4A90E2; color: white; border: none; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th, td { padding: 8px; border: 1px solid #e5e7eb; text-align: left; }
+        th { background: #f9fafb; font-weight: 600; }
+        .status-badge { background: #e5e7eb; padding: 2px 6px; border-radius: 4px; font-size: 11px; }
+        .status-pending { background: #FEF3C7; color: #D97706; }
+        .status-paid { background: #D1FAE5; color: #059669; }
+        .row-highlight { background: #FFFBEB; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>📊 Consulta de Base de Datos</h1>
+        <p>Preguntá sobre tus clientes y facturas en tiempo real</p>
+    </div>
+
+    <div class="main-content">
+        <!-- Sidebar - Lista de clientes -->
+        <div class="sidebar">
+            <div class="section-title">Clientes con deuda activa</div>
+            <div id="clientList"></div>
+        </div>
+
+        <!-- Main Chat Area -->
+        <div class="chat-section">
+            <div id="chatMessages" style="height: 400px; overflow-y: auto; margin-bottom: 15px;"></div>
+            <div class="query-box">
+                <div style="flex: 1;">
+                    <input type="text" id="userQuery" placeholder="Escribí tu pregunta... (ej: 'qué clientes me están debiendo')"
+                        style="width: 100%;">
+                </div>
+                <button onclick="sendQuery()">Consultar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Cargar data desde el archivo local
+    document.addEventListener('DOMContentLoaded', function() {
+        fetch('BaseExportada.json')
+            .then(response => response.json())
+            .then(data => {
+                console.log('Base cargada:', data);
+                generateClientList(data);
+            })
+            .catch(error => console.error('Error cargando base:', error));
+    });
+
+    const chatContainer = document.getElementById('chatMessages');
+
+    function addMessage(text, isUser) {
+        const msg = document.createElement('div');
+        msg.innerHTML = `<div style="padding: 10px; margin-bottom: 10px; border-radius: 6px; background: ${isUser ? '#3B82F6' : '#EFF6FF'}; color: ${isUser ? 'white' : 'black'};">${isUser ? '💬 ' : '🤖 '} ${text}</div>`;
+        chatContainer.appendChild(msg);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    // Gráfico de clientes con deuda
+    function generateClientList(data) {
+        const container = document.getElementById('clientList');
+
+        const deudaData = data.tablas.Pedidos.map(ped => ped[4]) // Importef
+            .reduce((sum, val) => sum + (val || 0), 0);
+
+        const html = `
+            <div style="background: #F3F4F6; padding: 12px; border-radius: 8px; margin-bottom: 12px;">
+                <div style="font-size: 12px; color: #6B7280; margin-bottom: 4px;">DEUDA ACUMULADA</div>
+                <div style="font-size: 24px; font-weight: bold; color: #4A90E2;">$${deudaData.toLocaleString('es-AR')}</div>
+            </div>
+            <div class="section-title" style="font-size: 12px;">TOP 5 CLIENTES</div>
+        `;
+
+        data.tablas.Clientes.slice(0, 6).forEach(client => {
+            const id = client[0];
+            const nombre = client[1];
+            const deudaCalculada = data.tablas.Pedidos
+                .filter(p => p[5] == id) // IdCliente
+                .reduce((sum, p) => sum + (p[8] || 0), 0);
+
+            html += `
+                <div style="background: white; padding: 10px; border-radius: 6px; border: 1px solid #e5e7eb; margin-bottom: 6px; cursor: pointer;" onclick="filterByClient('${nombre}')">
+                    <div style="font-size: 13px; font-weight: 600;">${nombre}</div>
+                    <div style="font-size: 12px; color: #EF4444;">$${deudaCalculada.toLocaleString('es-AR')}</div>
+                </div>
+            `;
+        });
+
+        container.innerHTML = html;
+        addMessage("Base de datos cargada. Preguntame lo que necesites.", false);
+    }
+
+    async function sendQuery() {
+        const query = document.getElementById('userQuery').value.trim();
+        if (!query) return;
+
+        addMessage(query, true);
+        document.getElementById('userQuery').value = '';
+
+        addMessage("🔍 Analizando tu consulta...", false);
+
+        // Simular consulta (en la versión real haría fetch al servidor localhost)
+        setTimeout(() => {
+            addMessage(
+                "**Nota:** Esta versión está corriendo el archivo local ('BaseExportada.json').\n" +
+                "Para hacer consultas reales contra SQLite de tu PC, necesitarás un servidor backend.\n\n" +
+                "Opción 1: Usar un servidor Mock en localhost Puerto 5000\n" +
+                "Opción 2: Postular esto en un servidor GitHub Pages y hacer fetch pidiendo a mi",
+                false
+            );
+        }, 800);
+    }
+
+    function filterByClient(nombre) {
+        addMessage(`filtrando que cliente ${nombre}`, false);
+
+        // En una versión real, filtraría los datos y actualizaría la UI
+        setTimeout(() => {
+            addMessage(`Voy a pedirte los datos de ${nombre} y luego los tengo en tiempo real`, false);
+        }, 500);
+    }
+</script>
+</body>
+</html>
