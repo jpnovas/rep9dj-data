@@ -1,144 +1,549 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Consulta tu base de datos</title>
-    <style>
-        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; padding: 0; }
-        body { background: #f0f2f5; padding: 20px; }
-        .container { max-width: 900px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-        .header { background: linear-gradient(135deg, #4A90E2 0%, #50E3C2 100%); padding: 20px; color: white; }
-        .header h1 { font-size: 24px; margin-bottom: 5px; }
-        .header p { opacity: 0.9; }
-        .main-content { display: flex; padding: 20px; gap: 20px; }
-        .sidebar { flex: 1; border: 1px solid #e5e7eb; border-radius: 8px; padding: 15px; }
-        .chat-section { flex: 2; border: 1px solid #e5e7eb; border-radius: 8px; padding: 15px; }
-        .section-title { font-size: 16px; font-weight: bold; margin-bottom: 10px; color: #333; }
-        .query-box { display: flex; gap: 10px; margin-bottom: 15px; }
-        input, textarea, button { padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; }
-        button { background: #4A90E2; color: white; border: none; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-        th, td { padding: 8px; border: 1px solid #e5e7eb; text-align: left; }
-        th { background: #f9fafb; font-weight: 600; }
-        .status-badge { background: #e5e7eb; padding: 2px 6px; border-radius: 4px; font-size: 11px; }
-        .status-pending { background: #FEF3C7; color: #D97706; }
-        .status-paid { background: #D1FAE5; color: #059669; }
-        .row-highlight { background: #FFFBEB; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Asistente de Base de Datos - Rep9DJ</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  body { background: #eef1f5; color: #1f2937; height: 100vh; display: flex; flex-direction: column; }
+  .app { display: flex; flex: 1; min-height: 0; max-width: 1280px; margin: 0 auto; width: 100%; gap: 16px; padding: 16px; }
+
+  /* Sidebar */
+  .sidebar { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+  .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; margin-bottom: 10px; }
+  .kpi { display: flex; flex-direction: column; gap: 10px; }
+  .kpi-row { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0; border-bottom: 1px dashed #e5e7eb; }
+  .kpi-row:last-child { border-bottom: none; }
+  .kpi-row .lbl { font-size: 13px; color: #6b7280; }
+  .kpi-row .val { font-size: 16px; font-weight: 700; }
+  .val.blue { color: #2563eb; } .val.green { color: #059669; } .val.red { color: #dc2626; }
+  .deudor { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; cursor: pointer; transition: background .15s; }
+  .deudor:hover { background: #f3f4f6; }
+  .deudor .nombre { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .deudor .monto { font-size: 12px; color: #dc2626; font-weight: 700; white-space: nowrap; }
+
+  /* Chat */
+  .chat-wrap { flex: 1; display: flex; flex-direction: column; background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); min-width: 0; overflow: hidden; }
+  .chat-header { padding: 18px 22px; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: #fff; }
+  .chat-header h1 { font-size: 19px; font-weight: 700; }
+  .chat-header p { font-size: 13px; opacity: .85; margin-top: 3px; }
+  .messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; background: #f8fafc; }
+  .msg { max-width: 90%; padding: 12px 16px; border-radius: 14px; line-height: 1.5; font-size: 14px; }
+  .msg.user { align-self: flex-end; background: #4f46e5; color: #fff; border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: #fff; border: 1px solid #e5e7eb; border-bottom-left-radius: 4px; }
+  .msg.bot strong { color: #4f46e5; }
+  .msg .tabla-scroll { overflow-x: auto; margin-top: 10px; border-radius: 10px; border: 1px solid #e5e7eb; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { background: #f3f4f6; text-align: left; padding: 9px 11px; font-weight: 700; color: #374151; white-space: nowrap; }
+  td { padding: 8px 11px; border-top: 1px solid #eef0f3; white-space: nowrap; }
+  tr:hover td { background: #fafbff; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+  .b-grey { background: #e5e7eb; color: #374151; } .b-amber { background: #fef3c7; color: #b45309; }
+  .b-green { background: #d1fae5; color: #059669; } .b-red { background: #fee2e2; color: #dc2626; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 4px; background: #f8fafc; }
+  .chip { font-size: 12px; padding: 6px 12px; background: #eef2ff; color: #4338ca; border: 1px solid #e0e7ff; border-radius: 999px; cursor: pointer; }
+  .chip:hover { background: #e0e7ff; }
+  .input-area { display: flex; gap: 10px; padding: 16px 20px; border-top: 1px solid #e5e7eb; background: #fff; }
+  .input-area input { flex: 1; padding: 13px 16px; border: 2px solid #e5e7eb; border-radius: 11px; font-size: 14px; outline: none; transition: border-color .15s; }
+  .input-area input:focus { border-color: #4f46e5; }
+  .input-area button { padding: 0 26px; background: #4f46e5; color: #fff; border: none; border-radius: 11px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .input-area button:hover { background: #4338ca; }
+  .loading { align-self: flex-start; color: #6b7280; font-size: 13px; font-style: italic; padding: 6px 4px; }
+  .footer { text-align: center; font-size: 11px; color: #9ca3af; padding: 6px; }
+  @media (max-width: 860px) { .app { flex-direction: column; } .sidebar { width: 100%; max-height: 240px; } }
+</style>
 </head>
 <body>
-<div class="container">
-    <div class="header">
-        <h1>📊 Consulta de Base de Datos</h1>
-        <p>Preguntá sobre tus clientes y facturas en tiempo real</p>
+<div class="app">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="card">
+      <h3>Resumen general</h3>
+      <div class="kpi" id="kpis"><div style="font-size:13px;color:#9ca3af;">Cargando datos...</div></div>
     </div>
-
-    <div class="main-content">
-        <!-- Sidebar - Lista de clientes -->
-        <div class="sidebar">
-            <div class="section-title">Clientes con deuda activa</div>
-            <div id="clientList"></div>
-        </div>
-
-        <!-- Main Chat Area -->
-        <div class="chat-section">
-            <div id="chatMessages" style="height: 400px; overflow-y: auto; margin-bottom: 15px;"></div>
-            <div class="query-box">
-                <div style="flex: 1;">
-                    <input type="text" id="userQuery" placeholder="Escribí tu pregunta... (ej: 'qué clientes me están debiendo')"
-                        style="width: 100%;">
-                </div>
-                <button onclick="sendQuery()">Consultar</button>
-            </div>
-        </div>
+    <div class="card">
+      <h3>Top deudores</h3>
+      <div id="deudores"></div>
     </div>
+  </aside>
+
+  <!-- Chat -->
+  <main class="chat-wrap">
+    <div class="chat-header">
+      <h1>💬 Asistente de tu base de datos</h1>
+      <p>Preguntame sobre clientes, deudas y facturas. Resuelvo todo en tu navegador.</p>
+    </div>
+    <div class="messages" id="messages">
+      <div class="msg bot">
+        ¡Hola! Ya cargué tu base (<span id="cntClientes">…</span> clientes y <span id="cntPedidos">…</span> pedidos).
+        <br><br>Podés preguntarme cosas como:
+        <br>• <em>“¿Qué clientes me están debiendo?”</em>
+        <br>• <em>“¿Cuánto debe HUAXIN SERRANO?”</em>
+        <br>• <em>“¿Qué facturas tiene pendientes BERTHOLAGA?”</em>
+        <br>• <em>“Clientes con deuda mayor a 50 millones”</em>
+        <br>• <em>“¿Cuánto cobré en noviembre?”</em>
+        <br><br>El importe que uso es siempre el <strong>Importe F</strong> de la factura del pedido.
+      </div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="input-area">
+      <input type="text" id="q" placeholder="Escribí tu pregunta..." autocomplete="off">
+      <button onclick="send()">Consultar</button>
+    </div>
+    <div class="footer">Criterio de deuda: factura cargada + Importe F &gt; 0 + estado distinto de Cobrado / Anulado / NC.</div>
+  </main>
 </div>
 
 <script>
-    // Cargar data desde el archivo local
-    document.addEventListener('DOMContentLoaded', function() {
-        fetch('BaseExportada.json')
-            .then(response => response.json())
-            .then(data => {
-                console.log('Base cargada:', data);
-                generateClientList(data);
-            })
-            .catch(error => console.error('Error cargando base:', error));
-    });
+/* ===================== Estado global ===================== */
+let CLIENTES = [];              // {id, nombre, cuit, inactivo}
+let PEDIDOS = [];               // {id, idCliente, estado, factura, ffactura, fecha, importe}
+let CLIENTE_BY_ID = new Map();
+let CARGADO = false;
 
-    const chatContainer = document.getElementById('chatMessages');
+const ESTADOS_NO_DEUDA = ['cobrado', 'anulado', 'nc', 'n/c', 'no entregado'];
 
-    function addMessage(text, isUser) {
-        const msg = document.createElement('div');
-        msg.innerHTML = `<div style="padding: 10px; margin-bottom: 10px; border-radius: 6px; background: ${isUser ? '#3B82F6' : '#EFF6FF'}; color: ${isUser ? 'white' : 'black'};">${isUser ? '💬 ' : '🤖 '} ${text}</div>`;
-        chatContainer.appendChild(msg);
-        chatContainer.scrollTop = chatContainer.scrollHeight;
+/* ===================== Utilidades ===================== */
+function norm(s) {
+  return String(s == null ? '' : s)
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')  // quitar acentos
+    .trim();
+}
+function money(n) {
+  return '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
+}
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+function esDeuda(p) {
+  if (!p.factura || String(p.factura).trim() === '') return false;
+  if (!(Number(p.importe) > 0)) return false;
+  if (ESTADOS_NO_DEUDA.includes(norm(p.estado))) return false;
+  return true;
+}
+function indentarDesc(rows, key) {
+  return rows.slice().sort((a, b) => b[key] - a[key]);
+}
+function mesDeFecha(f) {
+  if (!f) return null;
+  return String(f).slice(0, 7); // 'YYYY-MM'
+}
+
+/* ===================== Carga de datos ===================== */
+async function cargar() {
+  try {
+    const res = await fetch('BaseExportada.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+
+    const C = data.tablas.Clientes, P = data.tablas.Pedidos;
+    const ci = idx(C.columnas), pi = idx(P.columnas);
+
+    CLIENTES = C.registros.map(r => ({
+      id: r[ci['idcliente']],
+      nombre: r[ci['cliente']],
+      cuit: r[ci['cuit']],
+      inactivo: !!r[ci['inactivo']]
+    }));
+    CLIENTE_BY_ID = new Map(CLIENTES.map(c => [c.id, c]));
+
+    PEDIDOS = P.registros.map(r => ({
+      id: r[pi['idpedido']],
+      idCliente: r[pi['idcliente']],
+      estado: r[pi['estado']],
+      factura: r[pi['factura']],
+      ffactura: r[pi['ffactura']],
+      fecha: r[pi['fecha']],
+      importe: Number(r[pi['importef']] || 0)
+    }));
+
+    CARGADO = true;
+    document.getElementById('cntClientes').textContent = CLIENTES.length.toLocaleString('es-AR');
+    document.getElementById('cntPedidos').textContent = PEDIDOS.length.toLocaleString('es-AR');
+
+    renderSidebar();
+    renderChips();
+  } catch (e) {
+    addBot('⚠️ No pude cargar <strong>BaseExportada.json</strong>. Asegurate de que el archivo esté en la misma carpeta que esta página.<br><small>' + esc(e.message) + '</small>');
+  }
+}
+function idx(cols) {
+  const m = {};
+  cols.forEach((c, i) => { m[norm(c)] = i; });
+  return m;
+}
+
+/* ===================== Sidebar ===================== */
+function calcularDeudas() {
+  const map = new Map();
+  for (const p of PEDIDOS) {
+    if (!esDeuda(p)) continue;
+    const c = CLIENTE_BY_ID.get(p.idCliente);
+    if (!c) continue;
+    let acc = map.get(c.id);
+    if (!acc) { acc = { cliente: c, facturas: 0, deuda: 0 }; map.set(c.id, acc); }
+    acc.facturas++;
+    acc.deuda += p.importe;
+  }
+  return indentarDesc([...map.values()], 'deuda');
+}
+
+function renderSidebar() {
+  const deudas = calcularDeudas();
+  const totalPend = deudas.reduce((s, d) => s + d.deuda, 0);
+
+  let totalFact = 0, totalCob = 0;
+  for (const p of PEDIDOS) {
+    if (!p.factura || String(p.factura).trim() === '' || !(p.importe > 0)) continue;
+    totalFact += p.importe;
+    if (norm(p.estado) === 'cobrado') totalCob += p.importe;
+  }
+
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpi-row"><span class="lbl">Clientes activos</span><span class="val">${CLIENTES.filter(c => !c.inactivo).length.toLocaleString('es-AR')}</span></div>
+    <div class="kpi-row"><span class="lbl">Facturado total</span><span class="val blue">${money(totalFact)}</span></div>
+    <div class="kpi-row"><span class="lbl">Cobrado</span><span class="val green">${money(totalCob)}</span></div>
+    <div class="kpi-row"><span class="lbl">Pendiente de cobro</span><span class="val red">${money(totalPend)}</span></div>
+    <div class="kpi-row"><span class="lbl">Clientes con deuda</span><span class="val">${deudas.length.toLocaleString('es-AR')}</span></div>
+  `;
+
+  document.getElementById('deudores').innerHTML = deudas.slice(0, 8).map(d => `
+    <div class="deudor" onclick="preguntarCliente(${d.cliente.id})">
+      <span class="nombre" title="${esc(d.cliente.nombre)}">${esc(d.cliente.nombre)}</span>
+      <span class="monto">${money(d.deuda)}</span>
+    </div>
+  `).join('') || '<div style="font-size:13px;color:#9ca3af;">Sin deudas activas</div>';
+}
+
+function renderChips() {
+  const ejemplos = [
+    '¿Qué clientes me están debiendo?',
+    'Clientes con deuda mayor a 50 millones',
+    '¿Cuánto cobré en noviembre?',
+    'Resumen general'
+  ];
+  document.getElementById('chips').innerHTML = ejemplos.map(e =>
+    `<span class="chip" onclick="preguntar(${JSON.stringify(e).replace(/"/g, '&quot;')})">${esc(e)}</span>`
+  ).join('');
+}
+
+/* ===================== Chat UI ===================== */
+function addUser(text) {
+  const d = document.createElement('div');
+  d.className = 'msg user';
+  d.textContent = text;
+  document.getElementById('messages').appendChild(d);
+  scroll();
+}
+function addBot(html) {
+  const d = document.createElement('div');
+  d.className = 'msg bot';
+  d.innerHTML = html;
+  document.getElementById('messages').appendChild(d);
+  scroll();
+}
+function scroll() {
+  const m = document.getElementById('messages');
+  m.scrollTop = m.scrollHeight;
+}
+
+function preguntar(texto) {
+  document.getElementById('q').value = texto;
+  send();
+}
+function preguntarCliente(id) {
+  const c = CLIENTE_BY_ID.get(id);
+  if (c) preguntar('¿Cuánto debe ' + c.nombre + '?');
+}
+
+/* ===================== Motor de respuestas ===================== */
+function send() {
+  const input = document.getElementById('q');
+  const texto = input.value.trim();
+  if (!texto) return;
+  input.value = '';
+  addUser(texto);
+
+  if (!CARGADO) { addBot('⏳ Todavía estoy cargando los datos, esperá un segundito...'); return; }
+
+  const d = document.createElement('div');
+  d.className = 'loading';
+  d.textContent = 'Buscando en la base...';
+  document.getElementById('messages').appendChild(d);
+  scroll();
+
+  setTimeout(() => {
+    d.remove();
+    responder(texto);
+  }, 120);
+}
+
+function responder(texto) {
+  const q = norm(texto);
+
+  // 1) ¿Menciona un cliente?
+  const cliente = encontrarCliente(texto);
+
+  // 2) Intención
+  if (cliente) return responderCliente(cliente, q);
+
+  if (/(mayor|mas de|superior|encima)/.test(q) && /(deuda|debe|debiendo|pendiente)/.test(q)) {
+    const m = extraerMonto(q);
+    return responderDeudores(m);
+  }
+  if (/(cobr|recaud|ingres)/.test(q) && /(mes|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|ano|periodo)/.test(q)) {
+    return responderCobrosMes(q);
+  }
+  if (/(resumen|estado general|como esta|panorama|balance)/.test(q) || (/cuanto/.test(q) && /(factur|cobr|pendiente|deuda)/.test(q))) {
+    return responderResumen();
+  }
+  if (/(pedido|pedidos)/.test(q) && /(pendiente|sin factura|enviado|entregado|abierto)/.test(q)) {
+    return responderPedidosPendientes();
+  }
+  if (/(debe|debiendo|deuda|pendiente|impago|moros|acredite|deudor)/.test(q)) {
+    return responderDeudores(extraerMonto(q));
+  }
+
+  // Por defecto: deudores
+  return responderDeudores(0);
+}
+
+/* --- Palabras genéricas que NO deben confundirse con nombres de clientes --- */
+const STOP = new Set([
+  'cliente','clientes','deuda','deudas','debe','deben','debiendo','deudor','deudores',
+  'pendiente','pendientes','impago','impagas','factura','facturas','comprobante','pedido','pedidos',
+  'mayor','mayores','menor','menores','mayorista','minorista','resumen','cuanto','cuanta','cuantos','cuantas',
+  'que','cual','cuales','los','las','del','con','por','para','mes','ano','anio','total','cobrado','cobrados',
+  'cobrar','cobre','estado','general','sobre','mas','millon','millones','mil','plata','dinero','tiene','tienen',
+  'hay','ver','lista','listar','dame','mostrar','muestra','facturado','facturacion','adeuda','adeudan','adeudado',
+  'saldo','saldos','cuenta','cuentas','situacion','balance','panorama','informe','reporte','de','la','el'
+]);
+
+function tokenizar(s) {
+  return norm(s).split(/[^a-z0-9]+/).filter(t => t.length >= 3);
+}
+
+/* --- Detectar cliente en la pregunta --- */
+function encontrarCliente(texto) {
+  const qn = norm(texto);
+
+  // 1) Por CUIT (10-11 dígitos)
+  const cuit = String(texto).match(/\d{10,11}/);
+  if (cuit) {
+    const c = CLIENTES.find(x => String(x.cuit) === cuit[0]);
+    if (c) return c;
+  }
+
+  // 2) Nombre completo contenido en la pregunta (coincidencia fuerte)
+  let best = null, bestLen = 0;
+  for (const c of CLIENTES) {
+    const nn = norm(c.nombre);
+    if (nn.length >= 4 && qn.includes(nn) && nn.length > bestLen) { best = c; bestLen = nn.length; }
+  }
+  if (best) return best;
+
+  // 3) Coincidencia por palabras distintivas del nombre (igualdad de token, sin genéricos)
+  const qt = new Set(tokenizar(texto).filter(t => t.length >= 4 && !STOP.has(t)));
+  if (qt.size) {
+    let bc = null, bs = 0;
+    for (const c of CLIENTES) {
+      const nt = new Set(tokenizar(c.nombre).filter(t => t.length >= 4 && !STOP.has(t)));
+      let s = 0;
+      for (const t of nt) if (qt.has(t)) s++;
+      if (s > bs) { bs = s; bc = c; }
     }
+    if (bc && bs >= 1) return bc;
+  }
+  return null;
+}
 
-    // Gráfico de clientes con deuda
-    function generateClientList(data) {
-        const container = document.getElementById('clientList');
+/* --- Extraer monto de la pregunta (millones, etc.) --- */
+function extraerMonto(q) {
+  // "50 millones", "1.5 millones", "500000"
+  let m = q.match(/(\d+(?:[.,]\d+)?)\s*(millon|millones|m\b)/);
+  if (m) return parseFloat(m[1].replace(',', '.')) * 1e6;
+  m = q.match(/(\d{1,3}(?:[.,]\d{3})+|\d{4,})/);
+  if (m) return parseFloat(m[1].replace(/[.,]/g, ''));
+  return 0;
+}
 
-        const deudaData = data.tablas.Pedidos.map(ped => ped[4]) // Importef
-            .reduce((sum, val) => sum + (val || 0), 0);
+/* ===================== Respuestas ===================== */
+function responderCliente(c, q) {
+  const peds = PEDIDOS.filter(p => p.idCliente === c.id && esDeuda(p));
+  const deuda = peds.reduce((s, p) => s + p.importe, 0);
 
-        const html = `
-            <div style="background: #F3F4F6; padding: 12px; border-radius: 8px; margin-bottom: 12px;">
-                <div style="font-size: 12px; color: #6B7280; margin-bottom: 4px;">DEUDA ACUMULADA</div>
-                <div style="font-size: 24px; font-weight: bold; color: #4A90E2;">$${deudaData.toLocaleString('es-AR')}</div>
-            </div>
-            <div class="section-title" style="font-size: 12px;">TOP 5 CLIENTES</div>
-        `;
+  const verFacturas = /(factura|comprobante|detalle)/.test(q);
 
-        data.tablas.Clientes.slice(0, 6).forEach(client => {
-            const id = client[0];
-            const nombre = client[1];
-            const deudaCalculada = data.tablas.Pedidos
-                .filter(p => p[5] == id) // IdCliente
-                .reduce((sum, p) => sum + (p[8] || 0), 0);
+  if (!peds.length) {
+    addBot(`<strong>${esc(c.nombre)}</strong> (CUIT ${esc(c.cuit || 's/d')}) <span class="badge b-green">Sin deuda</span><br><br>No tiene facturas pendientes de cobro según los pedidos. 🎉`);
+    return;
+  }
 
-            html += `
-                <div style="background: white; padding: 10px; border-radius: 6px; border: 1px solid #e5e7eb; margin-bottom: 6px; cursor: pointer;" onclick="filterByClient('${nombre}')">
-                    <div style="font-size: 13px; font-weight: 600;">${nombre}</div>
-                    <div style="font-size: 12px; color: #EF4444;">$${deudaCalculada.toLocaleString('es-AR')}</div>
-                </div>
-            `;
-        });
+  let html = `<strong>${esc(c.nombre)}</strong> (CUIT ${esc(c.cuit || 's/d')}) <span class="badge b-red">Debe</span><br><br>`;
+  html += `💰 Deuda total: <strong>${money(deuda)}</strong><br>`;
+  html += `📄 Facturas pendientes: <strong>${peds.length}</strong>`;
+  if (verFacturas) {
+    html += tablaFacturas(peds, false);
+  } else {
+    html += `<div style="margin-top:6px;font-size:12px;color:#6b7280;">(Pedí “facturas de ${esc(c.nombre)}” para ver el detalle)</div>`;
+    html += tablaFacturas(peds.slice(0, 8), peds.length > 8 ? peds.length - 8 : 0);
+  }
+  addBot(html);
+}
 
-        container.innerHTML = html;
-        addMessage("Base de datos cargada. Preguntame lo que necesites.", false);
-    }
+function tablaFacturas(peds, ocultas) {
+  const filas = indentarDesc(peds, 'importe').slice(0, 50).map(p => {
+    const fecha = p.ffactura || p.fecha || '';
+    const f = fecha ? String(fecha).slice(0, 10) : 's/f';
+    return `<tr>
+      <td>#${p.id}</td>
+      <td>${esc(p.factura)}</td>
+      <td>${f}</td>
+      <td><span class="badge b-grey">${esc(p.estado || 's/e')}</span></td>
+      <td class="num">${money(p.importe)}</td>
+    </tr>`;
+  }).join('');
 
-    async function sendQuery() {
-        const query = document.getElementById('userQuery').value.trim();
-        if (!query) return;
+  let extra = '';
+  if (ocultas > 0) extra = `<div style="margin-top:8px;font-size:12px;color:#6b7280;">… y ${ocultas} factura(s) más.</div>`;
 
-        addMessage(query, true);
-        document.getElementById('userQuery').value = '';
+  return `<div class="tabla-scroll"><table>
+    <thead><tr><th>Pedido</th><th>Factura</th><th>Fecha fact.</th><th>Estado</th><th class="num">Importe</th></tr></thead>
+    <tbody>${filas}</tbody>
+  </table></div>${extra}`;
+}
 
-        addMessage("🔍 Analizando tu consulta...", false);
+function responderDeudores(umbral) {
+  const deudas = calcularDeudas();
+  const filtrados = umbral ? deudas.filter(d => d.deuda > umbral) : deudas;
 
-        // Simular consulta (en la versión real haría fetch al servidor localhost)
-        setTimeout(() => {
-            addMessage(
-                "**Nota:** Esta versión está corriendo el archivo local ('BaseExportada.json').\n" +
-                "Para hacer consultas reales contra SQLite de tu PC, necesitarás un servidor backend.\n\n" +
-                "Opción 1: Usar un servidor Mock en localhost Puerto 5000\n" +
-                "Opción 2: Postular esto en un servidor GitHub Pages y hacer fetch pidiendo a mi",
-                false
-            );
-        }, 800);
-    }
+  if (!filtrados.length) {
+    addBot('No encontré clientes con deuda' + (umbral ? ' mayor a ' + money(umbral) : '') + '.');
+    return;
+  }
 
-    function filterByClient(nombre) {
-        addMessage(`filtrando que cliente ${nombre}`, false);
+  const total = filtrados.reduce((s, d) => s + d.deuda, 0);
+  let html = `Encontré <strong>${filtrados.length}</strong> cliente(s) con deuda activa` +
+    (umbral ? ` mayor a <strong>${money(umbral)}</strong>` : '') +
+    `.<br>Deuda total: <strong>${money(total)}</strong>`;
+  html += `<div class="tabla-scroll"><table>
+    <thead><tr><th>Cliente</th><th>CUIT</th><th class="num">Facturas</th><th class="num">Deuda</th></tr></thead>
+    <tbody>` +
+    filtrados.slice(0, 40).map(d => `<tr>
+      <td>${esc(d.cliente.nombre)}</td>
+      <td>${esc(d.cliente.cuit || 's/d')}</td>
+      <td class="num">${d.facturas}</td>
+      <td class="num">${money(d.deuda)}</td>
+    </tr>`).join('') +
+    `</tbody></table></div>`;
+  if (filtrados.length > 40) html += `<div style="margin-top:8px;font-size:12px;color:#6b7280;">… y ${filtrados.length - 40} cliente(s) más.</div>`;
+  addBot(html);
+}
 
-        // En una versión real, filtraría los datos y actualizaría la UI
-        setTimeout(() => {
-            addMessage(`Voy a pedirte los datos de ${nombre} y luego los tengo en tiempo real`, false);
-        }, 500);
-    }
+const MES_MAP = {
+  enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7,
+  agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12
+};
+const MES_NOMBRES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+  'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+function responderCobrosMes(q) {
+  const ahora = new Date();
+  let mes = null, anio = null;
+
+  for (const [nom, num] of Object.entries(MES_MAP)) {
+    if (q.includes(nom)) { mes = num; break; }
+  }
+  const ma = q.match(/\b(20\d{2})\b/);
+  if (ma) anio = parseInt(ma[1]);
+
+  if (mes === null && /mes pasado|mes anterior|ultimo mes/.test(q)) {
+    mes = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1).getMonth() + 1;
+  }
+  if (mes === null) mes = ahora.getMonth() + 1;
+
+  const mm = String(mes).padStart(2, '0');
+  const nombreMes = MES_NOMBRES[mes - 1];
+
+  // Si no indicaron año, usar el más reciente con datos de ese mes
+  if (anio === null) {
+    const anios = [...new Set(
+      PEDIDOS
+        .filter(p => norm(p.estado) === 'cobrado' && p.ffactura && String(p.ffactura).slice(5, 7) === mm)
+        .map(p => parseInt(String(p.ffactura).slice(0, 4)))
+        .filter(y => !isNaN(y))
+    )].sort((a, b) => b - a);
+    anio = anios.length ? anios[0] : ahora.getFullYear();
+  }
+
+  const pref = anio + '-' + mm;
+  const peds = PEDIDOS.filter(p => norm(p.estado) === 'cobrado' && mesDeFecha(p.ffactura) === pref && p.importe > 0);
+  const total = peds.reduce((s, p) => s + p.importe, 0);
+
+  if (!peds.length) {
+    addBot(`No hay facturas cobradas registradas con fecha de factura en <strong>${nombreMes} ${anio}</strong> (${pref}).`);
+    return;
+  }
+
+  addBot(`En <strong>${nombreMes} ${anio}</strong> figura cobrado:<br><br>` +
+    `🧾 Facturas cobradas: <strong>${peds.length}</strong><br>` +
+    `💰 Monto cobrado: <strong>${money(total)}</strong>` +
+    `<div style="margin-top:8px;font-size:12px;color:#6b7280;">(Calculado sobre pedidos con estado “Cobrado” y fecha de factura del mes.)</div>`);
+}
+
+function responderResumen() {
+  const deudas = calcularDeudas();
+  const totalPend = deudas.reduce((s, d) => s + d.deuda, 0);
+  let totalFact = 0, totalCob = 0, conFact = 0;
+  for (const p of PEDIDOS) {
+    if (!p.factura || String(p.factura).trim() === '' || !(p.importe > 0)) continue;
+    totalFact += p.importe; conFact++;
+    if (norm(p.estado) === 'cobrado') totalCob += p.importe;
+  }
+  const activos = CLIENTES.filter(c => !c.inactivo).length;
+
+  addBot(`<strong>Resumen general</strong><br><br>
+    👥 Clientes activos: <strong>${activos.toLocaleString('es-AR')}</strong><br>
+    🧾 Pedidos con factura: <strong>${conFact.toLocaleString('es-AR')}</strong><br>
+    📊 Facturado total: <strong>${money(totalFact)}</strong><br>
+    ✅ Cobrado: <strong>${money(totalCob)}</strong><br>
+    ⏳ Pendiente de cobro: <strong>${money(totalPend)}</strong><br>
+    🧍 Clientes con deuda: <strong>${deudas.length.toLocaleString('es-AR')}</strong>`);
+}
+
+function responderPedidosPendientes() {
+  const peds = PEDIDOS.filter(p => esDeuda(p));
+  const total = peds.reduce((s, p) => s + p.importe, 0);
+
+  let html = `Hay <strong>${peds.length}</strong> pedido(s) con factura pendiente de cobro.<br>Importe total: <strong>${money(total)}</strong>`;
+  html += `<div class="tabla-scroll"><table>
+    <thead><tr><th>Pedido</th><th>Cliente</th><th>Factura</th><th>Fecha</th><th>Estado</th><th class="num">Importe</th></tr></thead><tbody>` +
+    indentarDesc(peds, 'importe').slice(0, 40).map(p => {
+      const c = CLIENTE_BY_ID.get(p.idCliente);
+      const f = p.ffactura ? String(p.ffactura).slice(0, 10) : 's/f';
+      return `<tr>
+        <td>#${p.id}</td>
+        <td>${esc(c ? c.nombre : '—')}</td>
+        <td>${esc(p.factura)}</td>
+        <td>${f}</td>
+        <td><span class="badge b-amber">${esc(p.estado || 's/e')}</span></td>
+        <td class="num">${money(p.importe)}</td>
+      </tr>`;
+    }).join('') +
+    `</tbody></table></div>`;
+  if (peds.length > 40) html += `<div style="margin-top:8px;font-size:12px;color:#6b7280;">… y ${peds.length - 40} pedido(s) más.</div>`;
+  addBot(html);
+}
+
+/* ===================== Arranque ===================== */
+document.getElementById('q').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+cargar();
 </script>
 </body>
 </html>
